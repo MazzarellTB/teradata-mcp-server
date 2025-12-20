@@ -1,202 +1,21 @@
-# CFPB Complaints Analysis Configuration File
-
-# Database Configuration
-database:
-  hostname: "vantage24.td.teradata.com"
-  schema: "BYOM_LLM_USR"
-  username: "BYOM_LLM_USR"
-  # Note: Password should be passed via environment variable TD_PASSWORD in production
+databases:
+  complaint_db: "BYOM_LLM_USR"    # Database for storing clustering tables
+  model_db: "BYOM_LLM_USR"      # Database containing embedding models and tokenizers
 
 # Table Configuration
 tables:
-  # Main data tables
-  complaints: "cfpb_complaints"
-  complaints_embeddings_store: "cfpb_complaints_embeddings_store"
+  # Main workflow tables
+  topics_table: "complaints_topics"
+  topic_embeddings_table: "topics_embeddings_store"
+  semantic_results_table: "semantic_search_results"
+  complaint_clusters_table: "complaint_clusters"
+  complaint_results_table: "complaint_clustering_results"
+  complaints_embeddings_table: "cfpb_complaints_embeddings_store"
+  complaints_table: "cfpb_complaints"
+  embedding_models_table: "cfpb_embeddings_models"
+  embedding_tokenizers_table: "cfpb_embeddings_tokenizers"
   
-  # Model and tokenizer tables
-  embedding_models: "cfpb_embeddings_models"
-  embedding_tokenizers: "cfpb_embeddings_tokenizers"
-  
-  # Temporary/volatile tables (used during analysis)
-  topics: "complaints_topics"
-  topic_embeddings: "topics_embeddings_store"
-  semantic_results: "semantic_search_results"
-  complaint_clusters: "complaint_clusters"
-  complaint_results: "complaint_clustering_results"
-  
-  # Setup-specific tables
-  complaints_chunks: "cfpb_complaints_chunks"
-
 # Model Configuration
 model:
-  model_id: "bge-m3"                    # Model name in HuggingFace and tables
-  model_file_name: "model_int8.onnx"   # ONNX model file
-  vector_dimensions: 1024               # Embedding vector dimension (1024 for bge-m3, 384 for bge-small-en-v1.5)
-  output_tensor: "sentence_embedding"   # Model output tensor name
-  
-  # For alternative model (bge-small-en-v1.5), uncomment below:
-  # model_id: "bge-small-en-v1.5"
-  # vector_dimensions: 384
-
-# Clustering Configuration
-clustering:
-  max_clusters: 14                      # Maximum number of clusters to evaluate
-  min_clusters: 2                       # Minimum number of clusters to start with
-  seed: 10                              # Random seed for reproducible clustering
-  stop_threshold: 0.0395                # K-means convergence threshold
-  max_iterations: 100                   # Maximum K-means iterations
-  
-  # Diminishing returns threshold
-  min_improvement_threshold: 0.010      # Stop if silhouette improvement < this value
-  
-  # Embedding column ranges (adjust based on model dimensions)
-  # For bge-m3 (1024 dims):
-  target_columns_kmeans: "[2:1025]"     # Columns for K-means clustering
-  target_columns_silhouette: "[4:1027]" # Columns for silhouette analysis
-  
-  # For bge-small-en-v1.5 (384 dims), use:
-  # target_columns_kmeans: "[2:385]"
-  # target_columns_silhouette: "[4:387]"
-
-# Semantic Search Configuration
-semantic_search:
-  similarity_threshold: 0.35            # Minimum cosine similarity for matches (0.0 to 1.0)
-  distance_measure: "cosine"            # Distance measure for vector comparison
-  top_k: -1                            # Return all matches (-1) or limit results
-  
-  # Feature column ranges for vector distance (adjust based on model)
-  # For bge-m3 (1024 dims):
-  target_feature_columns: "[emb_0:emb_1023]"
-  ref_feature_columns: "[emb_0:emb_1023]"
-  
-  # For bge-small-en-v1.5 (384 dims), use:
-  # target_feature_columns: "[emb_0:emb_383]"
-  # ref_feature_columns: "[emb_0:emb_383]"
-
-# Embedding Generation Configuration (for setup)
-embedding:
-  max_tokens: 8194                      # Maximum tokens for chunking
-  first_n_chunks: 1                     # Number of chunks to process per complaint
-  model_output_format: "FLOAT32"        # Output format for embeddings
-
-# Analysis Configuration
-analysis:
-  default_complaints_per_cluster: 10    # Default number of complaints to show per cluster
-  create_volatile_tables: true          # Use volatile tables for temp data
-  preserve_result_tables: true          # Keep result tables for post-analysis queries
-
-# Data Loading Configuration (for setup script)
-data_loading:
-  csv_file: "cfpb_complaints.csv"       # Default CSV file name
-  chunk_size: 50000                     # Rows per chunk for batch loading
-  
-  # Column mapping from CSV to database
-  column_mapping:
-    "Date received": "date_received"
-    "Product": "product"
-    "Sub-product": "sub_product"
-    "Issue": "issue"
-    "Sub-issue": "sub_issue"
-    "Consumer complaint narrative": "txt"
-    "Company public response": "company_public_response"
-    "Company": "company"
-    "State": "state"
-    "ZIP code": "zip_code"
-    "Tags": "tags"
-    "Consumer consent provided?": "consumer_consent_provided"
-    "Submitted via": "submitted_via"
-    "Date sent to company": "date_sent_to_company"
-    "Company response to consumer": "company_response_to_consumer"
-    "Timely response?": "timely_response"
-    "Consumer disputed?": "consumer_disputed"
-    "Complaint ID": "id"
-  
-  # Column order in database
-  column_order:
-    - "date_received"
-    - "product"
-    - "sub_product"
-    - "issue"
-    - "sub_issue"
-    - "txt"
-    - "company_public_response"
-    - "company"
-    - "state"
-    - "zip_code"
-    - "tags"
-    - "consumer_consent_provided"
-    - "submitted_via"
-    - "date_sent_to_company"
-    - "company_response_to_consumer"
-    - "timely_response"
-    - "consumer_disputed"
-    - "id"
-
-# HuggingFace Configuration (for setup)
-huggingface:
-  repo_prefix: "Teradata/"              # HuggingFace repo prefix for models
-  tokenizer_file: "tokenizer.json"      # Tokenizer filename
-  model_subdirectory: "onnx"            # Subdirectory for ONNX models
-
-# Table Schema Configuration (for setup)
-table_schemas:
-  complaints:
-    primary_index: "id"
-    fallback: true
-    journal: false
-    columns:
-      - name: "date_received"
-        type: "DATE"
-        format: "YYYY/MM/DD"
-      - name: "product"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "sub_product"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "issue"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "sub_issue"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "txt"
-        type: "VARCHAR(32000)"
-        charset: "UNICODE"
-        comment: "Consumer complaint narrative"
-      - name: "company_public_response"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "company"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "state"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "zip_code"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "tags"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "consumer_consent_provided"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "submitted_via"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "date_sent_to_company"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "company_response_to_consumer"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "timely_response"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "consumer_disputed"
-        type: "VARCHAR(2000)"
-        charset: "UNICODE"
-      - name: "id"
-        type: "BIGINT"
-
+  model_id: "bge-m3"  # Must match model in your embedding_models table
+  embedding_dimensions: 1024

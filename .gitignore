@@ -14,3 +14,5 @@ var/
 /profiles.yml
 /*_objects.yml
 examples/app-flowise/.*
+# Large CSV files
+src/teradata_mcp_server/tools/complaints/cfpb_complaints.csv

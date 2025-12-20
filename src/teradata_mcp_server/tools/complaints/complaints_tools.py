@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import uuid
+import yaml
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from teradatasql import TeradataConnection
@@ -25,6 +27,50 @@ def _normalize_iso_date(date_value: str | None) -> str | None:
             f"Invalid date '{date_value}'. Expected format YYYY-MM-DD."
         ) from exc
     return normalized
+
+
+def get_default_complaints_config():
+    """Default complaints configuration as fallback"""
+    return {
+        'databases': {
+            'complaint_db': 'complaint_db',
+            'model_db': 'complaint_db'
+        },
+        'tables': {
+            'topics_table': 'complaints_topics',
+            'topic_embeddings_table': 'topics_embeddings_store',
+            'sql_log_embeddings': 'sql_log_embeddings',
+            'semantic_results_table': 'semantic_search_results',
+            'complaint_clusters_table': 'complaint_clusters',
+            'complaint_results_table': 'complaint_clustering_results',
+            'complaints_embeddings_table': 'cfpb_complaints_embeddings_store',
+            'complaints_table': 'cfpb_complaints',
+            'embedding_models_table': 'cfpb_embeddings_models',
+            'embedding_tokenizers_table': 'cfpb_embeddings_tokenizers'
+        },
+        'model': {
+            'model_id': 'bge-m3',
+            'embedding_dimensions': 1024
+        }
+    }
+
+
+def load_complaints_config():
+    """Load complaints configuration from complaints_config.yml"""
+    try:
+        # Get the directory path
+        current_dir = Path(__file__).parent
+        # Point to config file in same folder
+        config_path = current_dir / 'complaints_config.yml'
+        with open(config_path, 'r') as file:
+            logger.info(f"Loading complaints config from: {config_path}")
+            return yaml.safe_load(file)
+    except FileNotFoundError:
+        logger.warning(f"Complaints config file not found: {config_path}, using defaults")
+        return get_default_complaints_config()
+    except Exception as e:
+        logger.error(f"Error loading complaints config: {e}")
+        return get_default_complaints_config()
 
 
 def handle_sql_search_clusterComplaints(
@@ -132,29 +178,25 @@ def handle_sql_search_clusterComplaints(
         
         """
 
-    schema = "BYOM_LLM_USR"
+    complaints_config = load_complaints_config()
+
+    schema = complaints_config['databases']['complaint_db']
     similarity_threshold = 0.35
     max_clusters = 14
 
-    session_suffix = uuid.uuid4().hex[:8]
+    topics_table = complaints_config['tables']['topics_table']
+    topic_embeddings_table = complaints_config['tables']['topic_embeddings_table']
+    semantic_results_table = complaints_config['tables']['semantic_results_table']
+    complaint_clusters_table = complaints_config['tables']['complaint_clusters_table']
+    complaint_results_table =  complaints_config['tables']['complaint_results_table']
 
-    def _temp_table(base_name: str) -> str:
-        return f"{base_name}_{session_suffix}"
+    model_name = complaints_config['model']['model_id']
+    dimensions = complaints_config['model']['embedding_dimensions']
 
-    topics_table = "complaints_topics"
-    topic_embeddings_table = "topics_embeddings_store"
-    semantic_results_table = "semantic_search_results"
-    complaint_clusters_table = "complaint_clusters"
-    complaint_results_table =  "complaint_clustering_results"
-
-    model_name = "bge-m3"
-    dimensions = 1024
-    #model_file_name = "model_int8.onnx"
-
-    complaints_embeddings_table = f"{schema}.cfpb_complaints_embeddings_store"
-    complaints_table = f"{schema}.cfpb_complaints"
-    embedding_models_table = f"{schema}.cfpb_embeddings_models"
-    embedding_tokenizers_table = f"{schema}.cfpb_embeddings_tokenizers"
+    complaints_embeddings_table = complaints_config['tables']['complaints_embeddings_table']
+    complaints_table = complaints_config['tables']['complaints_table']
+    embedding_models_table = complaints_config['tables']['embedding_models_table']
+    embedding_tokenizers_table = complaints_config['tables']['embedding_tokenizers_table']
 
     normalized_start = _normalize_iso_date(start_date)
     normalized_end = _normalize_iso_date(end_date)
@@ -465,7 +507,10 @@ def handle_sql_search_retrieveComplaints(
     **Note:** The results_table_name should be the table created by the clustering tool. 
     This table is not dropped automatically so it can be queried multiple times.
     """
-    
+    complaints_config = load_complaints_config()
+
+    results_table_name = complaints_config['tables']['complaint_results_table']
+
     with conn.cursor() as cur:
         # Verify table exists and get total count
         try:
